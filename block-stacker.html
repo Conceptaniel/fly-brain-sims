@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fly Brain Block Stacker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: lab bench notebook — precise, curious, a little playful.
+   IDEA: an electrophysiology rig: the specimen (a falling-block well) beside a live recording of the fly's brain.
+   PICTURE: a deep stacking well with chunky blocks, next to the mushroom-body wiring lighting up per decision.
+   COLOUR and TYPE: white bench / dark rig; blocks in honey and amber-brown shades of a fly's body, fly-eye red for the falling piece; Archivo + Inter.
+   LAYOUT: modest title, well + brain side by side, controls under the well, learning curve and notes below. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1013);--ink:light-dark(#16171b,#ecebe6);--mute:light-dark(#62646c,#9a9ca4);--panel:light-dark(#f3f2ee,#181a1f);--line:light-dark(#dddbd4,#2a2d34);--well:light-dark(#22201c,#08090b);--acc:#d7263d;--acc2:light-dark(#1b6fd8,#5aa2ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:800 clamp(30px,4.4vw,48px)/1.05 Archivo,sans-serif;margin:0 0 8px;text-wrap:balance;letter-spacing:-.01em}
+h2{font:700 22px/1.2 Archivo,sans-serif;margin:0 0 12px}
+.lede{color:var(--mute);max-width:70ch;margin:0}
+.rig{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:18px;margin-top:22px}
+.card{background:var(--panel);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.wellbox{display:flex;justify-content:center}
+#well{width:min(100%,250px);aspect-ratio:1/2;background:var(--well);border-radius:12px;box-shadow:inset 0 0 0 6px light-dark(#3a362f,#1c1e23),0 10px 24px rgba(0,0,0,.18);display:block}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+button:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}.seg button{border:0;border-radius:0}
+.tog{display:flex;align-items:center;gap:8px;font-size:15px;min-height:44px;cursor:pointer}
+.tog input{width:20px;height:20px;accent-color:var(--acc)}
+.log{font-size:14px;color:var(--mute);min-height:44px}
+.fig{position:relative;min-height:420px;flex:1}.fig>canvas,.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.stats{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:14px;color:var(--mute)}
+.stats b{display:block;font:700 24px/1.1 Archivo,sans-serif;color:var(--ink);white-space:nowrap}
+.lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.chart{position:relative;height:240px}.chart svg{position:absolute;inset:0;width:100%;height:100%}
+.notes p{margin:0 0 10px;max-width:68ch}.notes p:last-child{margin:0}
+.small{font-size:13px;color:var(--mute);margin:0}
+.key{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px 18px;margin:0;padding:14px 0 0;border-top:1px solid var(--line);font-size:14px;line-height:1.35}
+.key div{display:flex;gap:10px;align-items:flex-start}.key dt{flex:none;width:22px;display:flex;justify-content:center;padding-top:1px}.key dd{margin:0;color:var(--mute)}.key dd b{color:var(--ink);font-weight:600}
+.sw{width:14px;height:14px;border-radius:3px;display:inline-block}.dot{width:8px;height:8px;border-radius:50%;margin-top:3px;display:inline-block}
+@media(max-width:860px){.fig{min-height:360px}}
+@media(max-width:860px){.rig,.lower{grid-template-columns:minmax(0,1fr)}.fig{min-height:360px}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0"><div class="wrap">
+  <h1>A fly's brain learns to stack falling blocks</h1>
+  <p class="lede">A sketch of the fruit fly's learning centre: 2,000 Kenyon cells and one dopamine-tuned output neuron. For each new piece it imagines every landing spot, asks “how long will I survive from there?”, and drops the piece where the answer is biggest. It starts knowing nothing and is training now.</p>
+</div></header>
+
+<main class="band"><div class="wrap">
+<section class="rig">
+  <div class="card">
+    <div class="wellbox"><canvas id="well" width="250" height="500" aria-label="The block well the fly is playing"></canvas></div>
+    <div class="ctl">
+      <div class="seg" role="group" aria-label="Speed"><button id="mFast" class="on">Train fast</button><button id="mWatch">Watch it play</button></div>
+    </div>
+    <div class="ctl">
+      <label class="tog"><input type="checkbox" id="inst"> Inborn instincts</label>
+      <button id="wipe">New brain</button>
+    </div>
+    <p class="log" id="log">Training at full speed. Switch to “Watch it play” to see each decision.</p>
+  </div>
+
+  <div class="card">
+    <div class="stats">
+      <div><b id="sG">0</b>games played</div>
+      <div><b id="sL">0</b>lines this game</div>
+      <div><b id="sA">–</b>avg lines, last 50</div>
+      <div><b id="sB">0</b>best game</div>
+    </div>
+    <div class="fig"><canvas id="brain" aria-label="Live diagram of the simulated fly brain"></canvas></div>
+    <dl class="key" aria-label="Key to the brain diagram and game">
+      <div><dt><span class="sw" style="background:#d7263d"></span></dt><dd><b>Lit sensory cell</b>: what the chosen spot would leave behind (one cell per hole, per row of height…)</dd></div>
+      <div><dt><span class="dot" style="background:var(--line);outline:1px solid var(--mute)"></span></dt><dd><b>Grey dot</b>: a silent Kenyon cell</dd></div>
+      <div><dt><span class="dot" style="background:#d7263d"></span></dt><dd><b>Red dot</b>: one of the 100 Kenyon cells firing; pink lines carry its vote to the MBON</dd></div>
+      <div><dt><span class="dot" style="background:var(--ink);width:14px;height:14px;margin-top:0"></span></dt><dd><b>MBON number</b>: the brain's guess of how many more pieces it will survive</dd></div>
+      <div><dt><span class="dot" style="background:#1b6fd8;width:14px;height:14px;margin-top:0"></span></dt><dd><b>Blue dopamine</b>: better than expected, so active connections get stronger</dd></div>
+      <div><dt><span class="dot" style="background:#e08a00;width:14px;height:14px;margin-top:0"></span></dt><dd><b>Orange dopamine</b>: worse than expected, so they get weaker. Brighter means a bigger surprise</dd></div>
+      <div><dt><span class="sw" style="background:var(--mute);opacity:.6;width:20px;height:8px;margin-top:3px"></span></dt><dd><b>Grey bar</b>: how good one landing spot looks; longer is better</dd></div>
+      <div><dt><span class="sw" style="background:#d7263d;width:20px;height:8px;margin-top:3px"></span></dt><dd><b>Red bar</b>: the spot it chose</dd></div>
+      <div><dt><span class="sw" style="background:#d7263d"></span></dt><dd><b>In the well</b>: red is the falling piece, honey and brown blocks have landed</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="lower" style="margin-top:18px">
+  <div class="card">
+    <h2>Lines cleared per game</h2>
+    <div class="chart"><svg id="chart" aria-label="Lines per game over training"></svg></div>
+    <p class="small"><span class="dot" style="background:var(--mute);margin:0 4px 1px 0"></span>one game &nbsp; <span class="sw" style="background:#d7263d;width:18px;height:3px;vertical-align:middle;margin-right:4px"></span>average of last 25 &nbsp; <span class="sw" style="background:#1b6fd8;opacity:.25;vertical-align:-2px;margin-right:4px"></span>instincts were on</p>
+  </div>
+  <div class="card notes">
+    <h2>What is being simulated</h2>
+    <p><b>Sensory neurons</b> report what a landing spot would leave behind: holes, tallest column, bumpiness, stack size, lines cleared and each step between neighbouring columns. Each is a row of neurons that fire one more for every unit, so “4 holes” lights four cells.</p>
+    <p><b>Kenyon cells</b> each listen to 3 random sensory neurons. A single inhibitory neuron (like the fly's APL) silences all but the 100 most excited, a sparse 5% code.</p>
+    <p><b>One output neuron (MBON)</b> sums the active Kenyon cells into “pieces I'll survive from here”. <b>Dopamine</b> compares that with what happened next (+1 for surviving one more piece, 0 at game over) and nudges the active synapses by the difference.</p>
+    <p><b>Inborn instincts</b> add a fixed lateral-horn pathway that dislikes holes, height and bumps, the way flies are born avoiding some smells. Switch it on to see how much innate wiring helps; the mushroom body keeps learning either way.</p>
+    <p class="small">Honest limits: real flies don't plan moves, and this is a small model of one brain area, not a connectome. Starting from nothing it usually works up to a few dozen lines per game after several thousand games; strong hand-tuned bots clear thousands.</p>
+  </div>
+</section>
+</div></main>
+
+<script>
+{
+// ---------- game ----------
+const W=10,H=20;
+const BASE=[[[0,0],[1,0],[2,0],[3,0]],[[0,0],[1,0],[0,1],[1,1]],[[0,0],[1,0],[2,0],[1,1]],[[1,0],[2,0],[0,1],[1,1]],[[0,0],[1,0],[1,1],[2,1]],[[0,0],[1,0],[2,0],[0,1]],[[0,0],[1,0],[2,0],[2,1]]];
+const norm=c=>{const mx=Math.min(...c.map(p=>p[0])),my=Math.min(...c.map(p=>p[1]));return c.map(p=>[p[0]-mx,p[1]-my])};
+const ROTS=BASE.map(b=>{const out=[],seen=new Set();let c=b;for(let r=0;r<4;r++){const n=norm(c),k=JSON.stringify([...n].sort((a,b)=>a[1]-b[1]||a[0]-b[0]));if(!seen.has(k)){seen.add(k);out.push(n)}c=c.map(([x,y])=>[-y,x])}return out});
+const empty=()=>Array.from({length:H},()=>new Uint8Array(W));
+function land(b,cells,x){if(x+Math.max(...cells.map(p=>p[0]))+1>W)return -1;const fits=yy=>cells.every(([cx,cy])=>yy+cy<H&&!b[yy+cy][x+cx]);if(!fits(0))return -1;let y=0;while(fits(y+1))y++;return y}
+function place(b,cells,x,pc){const y=land(b,cells,x);if(y<0)return null;const nb=b.map(r=>r.slice());for(const[cx,cy]of cells)nb[y+cy][x+cx]=pc+1;let lines=0;const kept=nb.filter(r=>{const f=r.every(v=>v);if(f)lines++;return !f});while(kept.length<H)kept.unshift(new Uint8Array(W));return{b:kept,lines,y}}
+function feats(b){const h=[];let holes=0;for(let x=0;x<W;x++){let y=0;while(y<H&&!b[y][x])y++;h.push(H-y);for(let yy=y+1;yy<H;yy++)if(!b[yy][x])holes++}let bump=0;for(let x=0;x<W-1;x++)bump+=Math.abs(h[x]-h[x+1]);return{h,holes,bump,max:Math.max(...h),agg:h.reduce((a,c)=>a+c,0)}}
+
+// ---------- fly brain ----------
+const GROUPS=[['Holes',12],['Tallest column',20],['Bumpiness',15],['Stack size',15],['Lines cleared',4],['Column steps',27]];
+const NIN=GROUPS.reduce((a,g)=>a+g[1],0);
+function inputs(f,lines){const a=[];let o=0;const th=(v,n)=>{for(let i=0;i<Math.min(v,n);i++)a.push(o+i);o+=n};th(f.holes,12);th(f.max,20);th(Math.floor(f.bump/2),15);th(Math.floor(f.agg/8),15);th(lines,4);for(let x=0;x<9;x++)th(Math.abs(f.h[x+1]-f.h[x]),3);return a}
+const K=2000,FAN=3,TOPK=100,LR=0.3/TOPK,G=0.98;
+let conn,order,w;const cnt=new Uint8Array(K),hist=new Int32Array(FAN+1),inp=new Uint8Array(NIN);
+function initBrain(){conn=new Int16Array(K*FAN);for(let i=0;i<K*FAN;i++)conn[i]=Math.floor(Math.random()*NIN);order=[...Array(K).keys()].sort(()=>Math.random()-.5);w=new Float32Array(K)}
+function kcs(act){inp.fill(0);for(const i of act)inp[i]=1;hist.fill(0);for(let j=0;j<K;j++){let c=0;const b=j*FAN;for(let q=0;q<FAN;q++)c+=inp[conn[b+q]];cnt[j]=c;hist[c]++}
+  let L=FAN,cum=0;while(L>0&&cum+hist[L]<TOPK){cum+=hist[L];L--}const out=[];for(let j=0;j<K;j++)if(cnt[j]>L)out.push(j);for(let i=0;i<K&&out.length<TOPK;i++){const j=order[i];if(cnt[j]===L)out.push(j)}return out}
+const readout=a=>{let v=0;for(const j of a)v+=w[j];return v};
+const innate=(f,l)=>-0.51*f.agg/4-0.36*f.holes*2.5-0.18*f.bump+0.76*l*2;
+
+// ---------- state ----------
+let g,games,best,hist2,fast=true,instinct=false,viz={inp:[],a:[],v:null,err:0,opts:[],pick:-1,lh:0};
+function newGame(){g={b:empty(),lines:0,pieces:0,prev:null,pc:Math.floor(Math.random()*7)}}
+function reset(){initBrain();games=0;best=0;hist2=[];newGame()}
+function decide(explore){const opts=[];ROTS[g.pc].forEach((c,ri)=>{for(let x=0;x<W;x++){const r=place(g.b,c,x,g.pc);if(!r)continue;const f=feats(r.b),act=inputs(f,r.lines),a=kcs(act),mb=readout(a),lh=instinct?innate(f,r.lines):0;opts.push({r,c,x,act,a,mb,lh,v:mb+lh})}});
+  if(!opts.length)return null;let bi=0;opts.forEach((o,i)=>{if(o.v>opts[bi].v)bi=i});if(explore&&Math.random()<.01)bi=Math.floor(Math.random()*opts.length);
+  const o=opts[bi];viz.opts=opts.map(o=>o.v);viz.pick=bi;viz.inp=o.act;viz.a=o.a;viz.v=o.mb;viz.lh=o.lh;return o}
+function commit(o){if(g.prev){const err=1+G*o.mb-readout(g.prev);for(const j of g.prev)w[j]+=LR*err;viz.err=err}g.prev=o.a;g.b=o.r.b;g.lines+=o.r.lines;g.pieces++;g.pc=Math.floor(Math.random()*7)}
+function endGame(capped){if(g.prev&&!capped){const err=-readout(g.prev);for(const j of g.prev)w[j]+=LR*err;viz.err=err}
+  games++;best=Math.max(best,g.lines);hist2.push([g.lines,instinct]);if(hist2.length>600)hist2.shift();dirty=true;newGame()}
+
+// ---------- drawing ----------
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+const css=n=>{probe.style.color=`var(${n})`;return getComputedStyle(probe).color};
+const BLK=['#e3b448','#c98a2e','#a8692a','#7d4e24','#d9a066','#b5813d','#8f6a3a'];
+const well=document.getElementById('well'),wc=well.getContext('2d');
+function drawWell(fall){const cs=well.width/W;wc.clearRect(0,0,well.width,well.height);
+  const cell=(x,y,col)=>{const p=cs*.08;wc.fillStyle=col;wc.beginPath();wc.roundRect(x*cs+p,y*cs+p,cs-2*p,cs-2*p,cs*.18);wc.fill();wc.fillStyle='rgba(255,255,255,.22)';wc.fillRect(x*cs+p*2,y*cs+p*1.6,cs-4*p,cs*.12)};
+  wc.fillStyle='rgba(255,255,255,.035)';for(let x=1;x<W;x++)wc.fillRect(x*cs,0,1,well.height);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(g.b[y][x])cell(x,y,BLK[g.b[y][x]-1]);
+  if(fall)for(const[cx,cy]of fall.c)cell(fall.x+cx,fall.y+cy,'#d7263d')}
+const cv=document.getElementById('brain'),ctx=cv.getContext('2d');
+const KPOS=Array.from({length:K},()=>{if(Math.random()<.45){const a=Math.random()*6.283,r=Math.sqrt(Math.random());return[.3+Math.cos(a)*r*.12,.28+Math.sin(a)*r*.19]}const u=Math.random();return[.35+u*.25,.47+u*.22+(Math.random()-.5)*.07]});
+function drawBrain(){const Wd=cv.clientWidth,Hd=cv.clientHeight,dpr=devicePixelRatio||1;if(cv.width!==Math.round(Wd*dpr)||cv.height!==Math.round(Hd*dpr)){cv.width=Math.round(Wd*dpr);cv.height=Math.round(Hd*dpr)}
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,Wd,Hd);const ink=css('--ink'),mute=css('--mute'),line=css('--line'),acc='#d7263d',narrow=Wd<520;
+  ctx.font='600 12px Inter,sans-serif';ctx.textAlign='left';const top=24,ph=Hd-top-10;
+  // sensory groups
+  const on=new Set(viz.inp),gx=6,gw=Wd*(narrow?.22:.2);let o=0,y=top;const gh=ph/GROUPS.length;
+  ctx.fillStyle=mute;ctx.fillText('Sensory neurons',gx,14);
+  GROUPS.forEach(([name,n])=>{if(!narrow){ctx.fillStyle=mute;ctx.font='500 12px Inter,sans-serif';ctx.fillText(name,gx,y+13)}const cols=Math.min(n,narrow?9:10),cw=gw/cols,rows=Math.ceil(n/cols),ch=Math.min(cw,(gh-(narrow?6:20))/rows);
+    for(let i=0;i<n;i++){ctx.fillStyle=on.has(o+i)?acc:line;ctx.fillRect(gx+(i%cols)*cw,y+(narrow?2:18)+Math.floor(i/cols)*ch,cw-2,ch-2)}o+=n;y+=gh});
+  // KCs
+  const sx=x=>Wd*x,sy=v=>top+v*ph,mx=Wd*.73,my=top+ph*.6,dx=Wd*.73,dy=top+ph*.22;
+  ctx.font='600 12px Inter,sans-serif';ctx.fillStyle=mute;ctx.fillText('Kenyon cells',sx(.27),14);
+  ctx.fillStyle=line;for(const[x,v]of KPOS)ctx.fillRect(sx(x),sy(v),2,2);
+  ctx.strokeStyle=acc;ctx.globalAlpha=.12;ctx.beginPath();for(const j of viz.a){const[x,v]=KPOS[j];ctx.moveTo(sx(x),sy(v));ctx.lineTo(mx,my)}ctx.stroke();ctx.globalAlpha=1;
+  ctx.fillStyle=acc;for(const j of viz.a){const[x,v]=KPOS[j];ctx.beginPath();ctx.arc(sx(x)+1,sy(v)+1,2.6,0,6.283);ctx.fill()}
+  // dopamine + MBON
+  const e=Math.max(-1,Math.min(1,viz.err/3));ctx.fillStyle=e>=0?'#1b6fd8':'#e08a00';ctx.globalAlpha=.25+.75*Math.abs(e);ctx.beginPath();ctx.arc(dx,dy,13,0,6.283);ctx.fill();ctx.globalAlpha=1;
+  ctx.strokeStyle=mute;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(dx,dy+14);ctx.lineTo(mx,my-21);ctx.stroke();ctx.setLineDash([]);
+  ctx.textAlign='center';ctx.fillStyle=mute;ctx.fillText('Dopamine',dx,dy-20);
+  ctx.fillStyle=ink;ctx.beginPath();ctx.arc(mx,my,19,0,6.283);ctx.fill();ctx.fillStyle=css('--bg');ctx.font='700 13px Inter,sans-serif';ctx.fillText(viz.v==null?'–':Math.round(Math.max(0,viz.v)),mx,my+4.5);
+  ctx.fillStyle=mute;ctx.font='600 12px Inter,sans-serif';ctx.fillText('MBON',mx,my+36);if(!narrow)ctx.fillText('pieces to go',mx,my+51);
+  // options
+  const bx=Wd*.84,bw=Wd-bx-6;ctx.textAlign='left';ctx.fillText(narrow?'Spots':'Landing spots',bx,14);
+  const n=viz.opts.length;if(n){const lo=Math.min(...viz.opts),hi=Math.max(...viz.opts),rh=Math.min(16,ph/n);viz.opts.forEach((v,i)=>{const yy=top+i*rh;ctx.fillStyle=i===viz.pick?acc:mute;ctx.globalAlpha=i===viz.pick?1:.55;ctx.fillRect(bx,yy,Math.max(2,bw*(hi>lo?(v-lo)/(hi-lo):1)),rh-3)});ctx.globalAlpha=1}}
+const ro=new ResizeObserver(drawBrain);ro.observe(cv);
+const svg=document.getElementById('chart');
+function chart(){const Wd=svg.clientWidth,Hd=svg.clientHeight;if(!Wd)return;const pad=[10,30,26,8],n=hist2.length;
+  const mxv=Math.max(5,...hist2.map(h=>h[0])),X=i=>pad[1]+(n<2?0:i/(n-1))*(Wd-pad[1]-pad[3]),Y=v=>Hd-pad[2]-v/mxv*(Hd-pad[0]-pad[2]);
+  let s=`<g font-size="12" fill="${css('--mute')}"><text x="0" y="${Y(mxv)+4}">${mxv}</text><text x="0" y="${Y(0)+4}">0</text><text x="${pad[1]}" y="${Hd-6}">${Math.max(1,games-n+1)}</text><text x="${Wd-pad[3]}" y="${Hd-6}" text-anchor="end">game ${games}</text></g>`;
+  s+=`<line x1="${pad[1]}" x2="${Wd-pad[3]}" y1="${Y(0)}" y2="${Y(0)}" stroke="${css('--line')}"/>`;
+  hist2.forEach((h,i)=>{if(h[1])s+=`<rect x="${X(i)-1}" y="${pad[0]}" width="3" height="${Hd-pad[0]-pad[2]}" fill="#1b6fd8" opacity=".08"/>`});
+  if(n<=400)s+=hist2.map((h,i)=>`<circle cx="${X(i)}" cy="${Y(h[0])}" r="1.8" fill="${css('--mute')}" opacity=".5"/>`).join('');
+  let pts=[],sum=0;hist2.forEach((h,i)=>{sum+=h[0];if(i>=25)sum-=hist2[i-25][0];pts.push(`${X(i).toFixed(1)},${Y(sum/Math.min(i+1,25)).toFixed(1)}`)});
+  if(pts.length>1)s+=`<polyline points="${pts.join(' ')}" fill="none" stroke="#d7263d" stroke-width="2.5" stroke-linejoin="round"/>`;
+  if(!n)s+=`<text x="${Wd/2}" y="${Hd/2}" text-anchor="middle" font-size="14" fill="${css('--mute')}">The first games are being played…</text>`;svg.innerHTML=s}
+const roc=new ResizeObserver(chart);roc.observe(svg);
+
+// ---------- loop ----------
+const $=id=>document.getElementById(id);
+function stats(){$('sG').textContent=games.toLocaleString();$('sL').textContent=g.lines;$('sB').textContent=best;const l=hist2.slice(-50);$('sA').textContent=l.length?(l.reduce((a,h)=>a+h[0],0)/l.length).toFixed(1):'–'}
+let fall=null,lastT=0,dirty=false,lastC=0;
+function loop(t){
+  if(fast){const t0=performance.now();while(performance.now()-t0<14){const o=decide(true);if(!o){endGame(false);continue}commit(o);if(g.pieces>=4000)endGame(true)}drawWell();drawBrain();stats()}
+  else{if(!fall){const o=decide(false);if(!o){$('log').textContent=`Game over after ${g.lines} lines. Starting again.`;endGame(false)}else{fall={o,c:o.c,x:o.x,y:-2};drawBrain()}}
+    else if(t-lastT>28){lastT=t;fall.y++;if(fall.y>=fall.o.r.y){commit(fall.o);fall=null;drawBrain()}}
+    drawWell(fall&&{c:fall.c,x:fall.x,y:fall.y});stats()}
+  if(dirty&&t-lastC>250){dirty=false;lastC=t;chart()}
+  requestAnimationFrame(loop)}
+reset();chart();requestAnimationFrame(loop);
+const mode=f=>{fast=f;fall=null;$('mFast').classList.toggle('on',f);$('mWatch').classList.toggle('on',!f);$('log').textContent=f?'Training at full speed.':'Watching at play speed; the brain still learns from every piece.'};
+$('mFast').onclick=()=>mode(true);$('mWatch').onclick=()=>mode(false);
+$('inst').onchange=e=>{instinct=e.target.checked;$('log').textContent=instinct?'Inborn instincts on: a fixed pathway now dislikes holes, height and bumps.':'Instincts off: only what the mushroom body has learned.'};
+$('wipe').onclick=()=>{reset();fall=null;chart();$('log').textContent='Fresh brain: random wiring, every synapse at zero.'};
+}
+</script>
+</body>
+</html>

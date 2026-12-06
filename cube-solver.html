@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fly Brain Cube Solver</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a lab bench notebook — precise, curious, a little playful.
+   IDEA: an electrophysiology rig: the specimen (cube) on the left, the live recording of the fly's brain on the right.
+   PICTURE: a turnable 3D cube beside a live wiring diagram of a mushroom body lighting up as it decides.
+   COLOUR and TYPE: white bench / dark rig, cube's six colours as the only bright fields, fly-eye red as the accent; Archivo + Inter.
+   LAYOUT: modest title, cube + brain side by side as one composition, controls under the cube, learning curve and notes below. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1013);--ink:light-dark(#16171b,#ecebe6);--mute:light-dark(#62646c,#9a9ca4);--panel:light-dark(#f3f2ee,#181a1f);--line:light-dark(#dddbd4,#2a2d34);--acc:#d7263d;--acc2:light-dark(#1b6fd8,#5aa2ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:800 clamp(30px,4.4vw,48px)/1.05 Archivo,sans-serif;margin:0 0 8px;text-wrap:balance;letter-spacing:-.01em}
+h2{font:700 22px/1.2 Archivo,sans-serif;margin:0 0 12px}
+.lede{color:var(--mute);max-width:68ch;margin:0}
+.rig{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px;margin-top:22px}
+.card{background:var(--panel);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.scene{height:clamp(260px,34vw,380px);perspective:900px;display:grid;place-items:center;cursor:grab;touch-action:none;user-select:none}
+.scene:active{cursor:grabbing}
+.cube{--s:clamp(150px,17vw,200px);width:var(--s);height:var(--s);position:relative;transform-style:preserve-3d}
+.face{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);gap:4%;padding:4%;background:#111;border-radius:8px;backface-visibility:hidden;transition:filter .2s}
+.face.hit{filter:brightness(1.35)}
+.st{border-radius:12%;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18),inset 0 2px 0 rgba(255,255,255,.35);transition:background-color .15s}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+label.rng{display:flex;align-items:center;gap:10px;font-size:15px}
+input[type=range]{width:140px;accent-color:var(--acc);height:44px}
+.log{font:500 14px/1.5 Inter,sans-serif;color:var(--mute);min-height:44px;overflow-wrap:anywhere}
+.log b{color:var(--ink)}
+.fig{position:relative;min-height:400px;flex:1}.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.stats{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:14px;color:var(--mute)}
+.stats b{display:block;font:700 24px/1.1 Archivo,sans-serif;color:var(--ink);white-space:nowrap}
+.lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.row{display:grid;grid-template-columns:5.5em minmax(0,1fr) 3.2em;gap:10px;align-items:center;font-size:14px;margin:5px 0}
+.bar{height:14px;background:var(--line);border-radius:7px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);border-radius:7px;transition:width .4s}
+.row.cur{font-weight:600}.row span:last-child{text-align:right;white-space:nowrap}
+.notes p{margin:0 0 10px;max-width:68ch}.notes p:last-child{margin:0}
+.small{font-size:13px;color:var(--mute)}
+@media(max-width:860px){.rig,.lower{grid-template-columns:minmax(0,1fr)}.fig{min-height:340px}}
+@media(prefers-reduced-motion:reduce){.st,.face,.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0"><div class="wrap">
+  <h1>A fly's brain learns the Rubik's cube</h1>
+  <p class="lede">2,000 Kenyon cells, each wired to 7 random inputs as in <i>Drosophila</i>, learn by dopamine error how many moves a cube is from solved, then turn whichever face looks closest. It starts with no knowledge and is training now.</p>
+</div></header>
+
+<main class="band"><div class="wrap">
+<section class="rig">
+  <div class="card">
+    <div class="scene" id="scene" aria-label="3D Rubik's cube, drag to rotate"><div class="cube" id="cube"></div></div>
+    <div class="ctl">
+      <label class="rng" for="depth">Scramble <input type="range" id="depth" min="1" max="14" value="3"> <b id="dv" style="white-space:nowrap">3 moves</b></label>
+    </div>
+    <div class="ctl">
+      <button id="scr">Scramble</button>
+      <button id="go" class="pri">Let the fly solve it</button>
+      <button id="rst">Solved cube</button>
+    </div>
+    <div class="log" id="log">Drag the cube to look around. Scramble it, then hand it to the fly.</div>
+  </div>
+
+  <div class="card">
+    <div class="stats">
+      <div><b id="sN">0</b>cubes studied</div>
+      <div><b id="sD">1</b>curriculum depth</div>
+      <div><b id="sV">–</b>MBON estimate, moves to go</div>
+      <div style="margin-left:auto;display:flex;gap:10px;align-items:center"><button id="tr">Pause training</button><button id="wipe">New brain</button></div>
+    </div>
+    <div class="fig"><canvas id="brain" aria-label="Live diagram of the simulated fly brain"></canvas></div>
+  </div>
+</section>
+
+<section class="lower" style="margin-top:18px">
+  <div class="card">
+    <h2>How often it solves a scramble</h2>
+    <div id="curve"></div>
+    <p class="small" style="margin:0">Greedy solves, 24 random scrambles per test, move limit 3 × depth + 4. Depth goes up when the fly passes 85% at the current depth.</p>
+  </div>
+  <div class="card notes">
+    <h2>What is being simulated</h2>
+    <p><b>Projection neurons</b> carry the cube: one per sticker slot and colour, 288 in all (centres never move, so they are left out).</p>
+    <p><b>Kenyon cells</b> each sample 7 of those at random. Inhibition from a single APL-like neuron lets only the 80 most excited fire, so every cube gets a sparse code, about 4% active.</p>
+    <p><b>One output neuron (MBON)</b> sums the active Kenyon cells into an estimate of moves left. <b>Dopamine neurons</b> compare it with 1 + the best estimate one move ahead and nudge the active synapses by the error — the same plasticity flies use to learn which odours mean sugar.</p>
+    <p><b>Descending neurons</b> pick the move: the brain imagines each of the 12 quarter-turns, and the one whose result scores lowest wins. States seen this solve are avoided.</p>
+    <p class="small">Honest limits: a real fly doesn't plan turns, and this model is a sketch of the mushroom body, not a full connectome. In testing it masters 1–3 move scrambles within about 15,000 cubes and solves roughly half of 4-move scrambles; beyond that it usually gets lost. A full solve (up to 20 moves) needs far more than a linear read-out of 2,000 cells.</p>
+  </div>
+</section>
+</div></main>
+
+<script>
+{
+// ---------- cube model ----------
+const FACES=[['U',[0,-1,0],[1,0,0],[0,0,1],'rotateX(90deg)'],['R',[1,0,0],[0,0,-1],[0,1,0],'rotateY(90deg)'],['F',[0,0,1],[1,0,0],[0,1,0],'rotateY(0deg)'],['D',[0,1,0],[1,0,0],[0,0,-1],'rotateX(-90deg)'],['L',[-1,0,0],[0,0,1],[0,1,0],'rotateY(-90deg)'],['B',[0,0,-1],[-1,0,0],[0,1,0],'rotateY(180deg)']];
+const COL=['#f4f4f0','#c8102e','#009b48','#ffd500','#ff6a13','#0046ad'];
+const ST=[];FACES.forEach((f,fi)=>{for(let r=-1;r<=1;r++)for(let c=-1;c<=1;c++)ST.push({p:[0,1,2].map(k=>f[1][k]+c*f[2][k]+r*f[3][k]),n:f[1],f:fi})});
+const key=(p,n)=>p.map(x=>x+0).join()+'|'+n.map(x=>x+0).join();
+const IDX=new Map(ST.map((s,i)=>[key(s.p,s.n),i]));
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const rot=(v,n)=>{const c=cross(n,v),d=dot(n,v);return [0,1,2].map(k=>-c[k]+n[k]*d)};
+const MOVES=[];
+FACES.forEach((f,fi)=>{const q=new Int16Array(54);ST.forEach((s,i)=>{q[i]=dot(s.p,f[1])===1?IDX.get(key(rot(s.p,f[1]),rot(s.n,f[1]))):i});const q3=new Int16Array(54);for(let i=0;i<54;i++)q3[i]=q[q[q[i]]];MOVES.push({name:f[0],p:q,f:fi},{name:f[0]+"′",p:q3,f:fi})});
+const apply=(s,m)=>{const o=new Uint8Array(54),p=MOVES[m].p;for(let i=0;i<54;i++)o[p[i]]=s[i];return o};
+const SOLVED=Uint8Array.from(ST.map(s=>s.f));
+const isSolved=s=>{for(let i=0;i<54;i++)if(s[i]!==SOLVED[i])return false;return true};
+const str=s=>String.fromCharCode.apply(null,s);
+function scramble(d){let s=SOLVED,last=-1,moves=[];for(let i=0;i<d;i++){let m;do m=Math.floor(Math.random()*12);while(last>=0&&(m===(last^1)||(MOVES[m].f===MOVES[last].f&&m===last&&moves.length>1&&moves[moves.length-2]===m)));s=apply(s,m);moves.push(m);last=m}return{s,moves}}
+
+// ---------- fly brain ----------
+const NONC=[...Array(54).keys()].filter(i=>i%9!==4);
+const NIN=288,K=2000,TOPK=80,FAN=7,LR=0.35/TOPK;
+let conn,w,order,samples,maxD,rate,lastA=[],lastInp=new Uint8Array(NIN),lastErr=0,lastV=null,dnVals=null,dnPick=-1;
+function initBrain(){conn=new Int16Array(K*FAN);for(let i=0;i<K*FAN;i++)conn[i]=Math.floor(Math.random()*NIN);
+  const jit=Array.from({length:K},Math.random);order=[...Array(K).keys()].sort((a,b)=>jit[b]-jit[a]);
+  w=new Float32Array(K);samples=0;maxD=1;rate=new Array(15).fill(null);lastA=[];lastErr=0;lastV=null;dnVals=null}
+const cnt=new Uint8Array(K),hist=new Int32Array(FAN+1);
+function kcs(s,inp){inp=inp||new Uint8Array(NIN);inp.fill(0);for(let k=0;k<48;k++)inp[k*6+s[NONC[k]]]=1;hist.fill(0);
+  for(let j=0;j<K;j++){let c=0;const b=j*FAN;for(let q=0;q<FAN;q++)c+=inp[conn[b+q]];cnt[j]=c;hist[c]++}
+  let L=FAN,cum=0;while(L>0&&cum+hist[L]<TOPK){cum+=hist[L];L--}
+  const out=[];for(let j=0;j<K;j++)if(cnt[j]>L)out.push(j);
+  for(let i=0;i<K&&out.length<TOPK;i++){const j=order[i];if(cnt[j]===L)out.push(j)}return out}
+const readout=a=>{let v=0;for(const j of a)v+=w[j];return v};
+const val=s=>isSolved(s)?0:readout(kcs(s));
+function trainOne(){const d=1+Math.floor(Math.random()*maxD);const s=Math.random()<.04?SOLVED:scramble(d).s;
+  let t=0;if(!isSolved(s)){let best=Infinity;for(let m=0;m<12;m++){const v=val(apply(s,m));if(v<best)best=v}t=Math.max(1,Math.min(d,1+Math.max(0,best)))}
+  const a=kcs(s,lastInp),v=readout(a),err=t-v;for(const j of a)w[j]+=LR*err;samples++;lastA=a;lastErr=err;lastV=v}
+function solve(s,limit){const seen=new Set([str(s)]),path=[];for(let i=0;i<limit&&!isSolved(s);i++){let bm=-1,bv=Infinity;for(let m=0;m<12;m++){const c=apply(s,m),k=str(c);if(seen.has(k))continue;const v=val(c)+Math.random()*1e-4;if(v<bv){bv=v;bm=m}}if(bm<0)break;s=apply(s,bm);seen.add(str(s));path.push(bm)}return{ok:isSolved(s),path}}
+function test(d,n=24){let ok=0;for(let i=0;i<n;i++)if(solve(scramble(d).s,3*d+4).ok)ok++;return ok/n}
+
+// ---------- cube view ----------
+const cubeEl=document.getElementById('cube'),faceEls=[],stEls=[];
+FACES.forEach(f=>{const el=document.createElement('div');el.className='face';el.style.transform=f[4]+' translateZ(calc(var(--s) / 2))';for(let i=0;i<9;i++){const st=document.createElement('div');st.className='st';el.appendChild(st);stEls.push(st)}cubeEl.appendChild(el);faceEls.push(el)});
+let rx=-28,ry=-38;const orient=()=>cubeEl.style.transform=`rotateX(${rx}deg) rotateY(${ry}deg)`;orient();
+let state=SOLVED;
+function paint(hit){stEls.forEach((el,i)=>el.style.backgroundColor=COL[state[i]]);if(hit!=null){const f=faceEls[hit];f.classList.add('hit');setTimeout(()=>f.classList.remove('hit'),180)}}
+paint();
+const scene=document.getElementById('scene');let drag=null;
+scene.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY,rx,ry];scene.setPointerCapture(e.pointerId)});
+scene.addEventListener('pointermove',e=>{if(!drag)return;ry=drag[3]+(e.clientX-drag[0])*.5;rx=Math.max(-85,Math.min(85,drag[2]-(e.clientY-drag[1])*.5));orient()});
+scene.addEventListener('pointerup',()=>drag=null);scene.addEventListener('pointercancel',()=>drag=null);
+
+// ---------- brain view ----------
+const cv=document.getElementById('brain'),ctx=cv.getContext('2d');
+const KPOS=Array.from({length:K},(_,j)=>{const t=Math.random();let x,y;if(t<.45){const a=Math.random()*6.283,r=Math.sqrt(Math.random());x=.28+Math.cos(a)*r*.13;y=.3+Math.sin(a)*r*.2}else{const u=Math.random(),v=(Math.random()-.5);x=.33+u*.27;y=.48+u*.22+v*.07}return[x,y]});
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+const css=n=>{probe.style.color=`var(${n})`;return getComputedStyle(probe).color};
+function draw(){const W=cv.clientWidth,H=cv.clientHeight,dpr=devicePixelRatio||1;if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr}
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  const ink=css('--ink')||'#111',mute=css('--mute')||'#666',line=css('--line')||'#ddd',acc='#d7263d',narrow=W<520;
+  ctx.font='600 12px Inter,sans-serif';ctx.textBaseline='alphabetic';
+  // PNs
+  const top=28,ph=H-top-14,cell=Math.max(2,Math.min(ph/48,W*.1/6)),px=8;
+  ctx.fillStyle=mute;ctx.fillText(narrow?'Inputs':'Projection neurons',px,16);
+  for(let k=0;k<48;k++)for(let c=0;c<6;c++){const on=lastInp[k*6+c];ctx.fillStyle=on?COL[c]:line;ctx.globalAlpha=on?1:.6;ctx.fillRect(px+c*cell,top+k*(ph/48),cell-1,Math.max(1,ph/48-1))}
+  ctx.globalAlpha=1;
+  // KC cloud
+  const sx=x=>W*(.05+x*1.0),sy=y=>top+y*ph;
+  ctx.fillStyle=mute;ctx.fillText('Kenyon cells',sx(.2),16);
+  ctx.fillStyle=line;for(const [x,y] of KPOS){ctx.fillRect(sx(x),sy(y),2,2)}
+  const mx=W*.74,my=top+ph*.58,dx=W*.74,dy=top+ph*.22;
+  ctx.strokeStyle=acc;ctx.globalAlpha=.12;ctx.lineWidth=1;ctx.beginPath();for(const j of lastA){const[x,y]=KPOS[j];ctx.moveTo(sx(x),sy(y));ctx.lineTo(mx,my)}ctx.stroke();ctx.globalAlpha=1;
+  ctx.fillStyle=acc;for(const j of lastA){const[x,y]=KPOS[j];ctx.beginPath();ctx.arc(sx(x)+1,sy(y)+1,2.6,0,6.283);ctx.fill()}
+  // DAN
+  const e=Math.max(-1,Math.min(1,lastErr));ctx.fillStyle=e>=0?'#1b6fd8':'#e08a00';ctx.globalAlpha=.25+.75*Math.abs(e);ctx.beginPath();ctx.arc(dx,dy,13,0,6.283);ctx.fill();ctx.globalAlpha=1;
+  ctx.strokeStyle=mute;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(dx,dy+14);ctx.lineTo(mx,my-20);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle=mute;ctx.textAlign='center';ctx.fillText('Dopamine',dx,dy-20);
+  // MBON
+  ctx.fillStyle=ink;ctx.beginPath();ctx.arc(mx,my,18,0,6.283);ctx.fill();ctx.fillStyle=css('--bg')||'#fff';ctx.font='700 13px Inter,sans-serif';ctx.fillText(lastV==null?'–':Math.max(0,lastV).toFixed(1),mx,my+4.5);
+  ctx.fillStyle=mute;ctx.font='600 12px Inter,sans-serif';ctx.fillText('MBON',mx,my+36);ctx.textAlign='left';
+  // DNs
+  const bx=W*.84,bw=W-bx-8,rh=Math.min(22,(ph-10)/12);ctx.fillStyle=mute;ctx.fillText(narrow?'Moves':'Descending',bx,16);
+  for(let m=0;m<12;m++){const y=top+m*rh+(ph-12*rh)/2,v=dnVals?dnVals[m]:null;
+    ctx.fillStyle=line;ctx.fillRect(bx+22,y+3,bw-22,rh-7);
+    if(v!=null){const f=1/(1+Math.max(0,v));ctx.fillStyle=m===dnPick?acc:mute;ctx.fillRect(bx+22,y+3,(bw-22)*f,rh-7)}
+    ctx.fillStyle=m===dnPick?acc:ink;ctx.fillText(MOVES[m].name,bx,y+rh-6)}
+}
+const ro=new ResizeObserver(draw);ro.observe(cv);
+
+// ---------- UI ----------
+const $=id=>document.getElementById(id);
+function curve(){$('curve').innerHTML=Array.from({length:14},(_,i)=>{const d=i+1,r=rate[d];return `<div class="row${d===maxD?' cur':''}"><span>${d} move${d>1?'s':''}</span><div class="bar"><i style="width:${r==null?0:Math.round(r*100)}%"></i></div><span>${r==null?'—':Math.round(r*100)+'%'}</span></div>`}).join('')}
+function stats(){$('sN').textContent=samples.toLocaleString();$('sD').textContent=maxD;$('sV').textContent=lastV==null?'–':Math.max(0,lastV).toFixed(1)}
+let training=true,playing=false,sinceTest=0;
+function loop(){if(training&&!playing){const t0=performance.now();while(performance.now()-t0<14){trainOne();if(++sinceTest>=1500){sinceTest=0;rate[maxD]=test(maxD);if(maxD>1){const d=1+Math.floor(Math.random()*(maxD-1));rate[d]=test(d)}if(rate[maxD]>=.85&&maxD<14){maxD++}curve()}}
+  dnVals=null;draw();stats()}requestAnimationFrame(loop)}
+initBrain();curve();requestAnimationFrame(loop);
+const log=h=>$('log').innerHTML=h;
+const setBusy=b=>{playing=b;['scr','go','rst','wipe','depth'].forEach(id=>$(id).disabled=b)};
+$('depth').oninput=e=>$('dv').textContent=e.target.value+' move'+(e.target.value>1?'s':'');
+$('scr').onclick=()=>{const r=scramble(+$('depth').value);state=r.s;paint();log('Scrambled with <b>'+r.moves.map(m=>MOVES[m].name).join(' ')+'</b>')};
+$('rst').onclick=()=>{state=SOLVED;paint();log('Back to solved.')};
+$('tr').onclick=()=>{training=!training;$('tr').textContent=training?'Pause training':'Resume training'};
+$('wipe').onclick=()=>{initBrain();curve();log('Fresh brain: random wiring, every synapse at zero.')};
+$('go').onclick=()=>{if(isSolved(state)){log('Already solved — scramble it first.');return}
+  setBusy(true);const seen=new Set([str(state)]),path=[];let n=0;const limit=40;
+  const step=()=>{if(isSolved(state)){log('Solved in <b>'+path.length+'</b> moves: '+path.join(' '));dnPick=-1;setBusy(false);return}
+    if(n++>=limit){log('The fly gave up after '+limit+' moves: '+path.join(' ')+'. Try a shorter scramble or let it train longer.');dnPick=-1;setBusy(false);return}
+    const vals=[];let bm=-1,bv=Infinity;for(let m=0;m<12;m++){const c=apply(state,m),k=str(c);const v=val(c);vals.push(v);if(!seen.has(k)&&v<bv){bv=v;bm=m}}
+    if(bm<0){log('Boxed in — every move leads somewhere it has been.');setBusy(false);return}
+    lastA=kcs(state,lastInp);lastV=readout(lastA);lastErr=0;dnVals=vals;dnPick=bm;draw();stats();
+    state=apply(state,bm);seen.add(str(state));path.push(MOVES[bm].name);paint(MOVES[bm].f);log('Thinking… <b>'+path.join(' ')+'</b>');
+    setTimeout(step,matchMedia('(prefers-reduced-motion: reduce)').matches?120:420)};
+  step()};
+}
+</script>
+</body>
+</html>
